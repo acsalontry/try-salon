@@ -44,3 +44,18 @@ test('the shared movie stays lightweight and puts playback metadata before media
   assert(moov && mdat && moov.offset<mdat.offset);assert(mdat.offset<64*1024);
   assert(data.length<2*1024*1024);
 });
+test('all inline videos use early metadata for mobile streaming',()=>{
+  const sources=[...html.matchAll(/<(?:video|source)\b[^>]*\bsrc="(\/videos\/[^\"]+\.mp4)"/g)].map(m=>m[1]);
+  assert.equal(sources.length,5);
+  for(const src of sources){
+    const data=readFileSync(new URL('..'+src,import.meta.url));const boxes=[];
+    for(let offset=0;offset+8<=data.length;){
+      let size=data.readUInt32BE(offset);const type=data.toString('ascii',offset+4,offset+8);
+      if(size===1) size=Number(data.readBigUInt64BE(offset+8));
+      if(size===0) size=data.length-offset;
+      assert(size>=8 && offset+size<=data.length);boxes.push(type);offset+=size;
+    }
+    assert(boxes.indexOf('moov')<boxes.indexOf('mdat'),src);
+    assert(data.length<3*1024*1024,src);
+  }
+});
